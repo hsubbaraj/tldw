@@ -25,16 +25,15 @@ def urlToGifs():
     title = getTitle(url) 
     text = title + ".txt"
     if text in os.listdir('.'):
-        f = open(text, "r")
-        content = f.read()
+        with open(text, "r") as f:
+            content = f.read()
     else:
         video_path = downloadVideo(url)
         content = get_transcript(video_path)
-        f = open(text, "w")
-        f.write(content)
-        f.close()
-    content.replace("\n", " ")
-    content.replace("Speaker ", "")
+        with open(text, "w") as f:
+            f.write(content)
+    content = content.replace("\n", " ")
+    content = content.replace("Speaker ", "")
 
     gifs = []
     # 5 most common nounse from the text
@@ -68,9 +67,17 @@ def getTitle(youtube_link):
     return name.replace(".mp4", "")
 
 def get_transcript(filename):
-    submit_job = 'curl -X POST "https://api.rev.ai/revspeech/v1beta/jobs" -H "Authorization: Bearer 01Kl4SMaxWvA98J3gzjNvD07TLg5r2b7IRNMbtfLazUS4nT1JOrrMnqQqsEcP1Rhx1ElJmCl73xhuouBH0_86jhp23RKg" -H "Content-Type: multipart/form-data" -F "media=@' + filename + ';type=audio/mp3" -F "options={}"'
-    output = subprocess.check_output(submit_job, shell=True).decode()
-    job_id = output.split("\"")[3]
+    headers = {
+        'Authorization': "Bearer 01Kl4SMaxWvA98J3gzjNvD07TLg5r2b7IRNMbtfLazUS4nT1JOrrMnqQqsEcP1Rhx1ElJmCl73xhuouBH0_86jhp23RKg",
+    }
+    with open(filename, "rb") as media_file:
+        response = requests.post(
+            "https://api.rev.ai/revspeech/v1beta/jobs",
+            headers=headers,
+            files={'media': (os.path.basename(filename), media_file, 'audio/mp3')},
+            data={'options': '{}'},
+        )
+    job_id = response.json()['id']
     print('waiting on job ' + str(job_id))
     time.sleep(30)
 
@@ -92,9 +99,12 @@ def query_job(job_id):
     return response.text
 
 def getGifsFromKeyword(keyword, num):
-    keyword = keyword.replace(" ", "+")
-    keyword = keyword[:-1]
-    r = requests.get("https://api.giphy.com/v1/gifs/search?api_key=7KbDjZkZAVXQFygXuErU8ukQdg8nGe4a&q=" + str(keyword) + "&limit=" + str(num))
+    params = {
+        'api_key': '7KbDjZkZAVXQFygXuErU8ukQdg8nGe4a',
+        'q': str(keyword).strip(),
+        'limit': num,
+    }
+    r = requests.get("https://api.giphy.com/v1/gifs/search", params=params)
     data = r.json()[u'data']
     res = []
     for d in data:
@@ -140,6 +150,6 @@ def getKeyWordsFromText(content, num_key_words):
     noun_to_count_list.reverse()
     
     result_key_words = ""
-    for i in range(num_key_words):
-        result_key_words += noun_to_count_list[i][0] + " "
+    for word, _ in noun_to_count_list[:num_key_words]:
+        result_key_words += word + " "
     return result_key_words
